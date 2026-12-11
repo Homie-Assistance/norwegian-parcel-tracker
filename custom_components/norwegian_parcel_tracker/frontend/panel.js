@@ -1248,6 +1248,7 @@ class NorwegianParcelTrackerPanel extends HTMLElement {
     }
     const markerSvg = routePts.map((pt, i) => {
       if (!keepIdx.has(i)) return "";
+      const p   = proj(pt.lat, pt.lng);
       const ci  = this._checkpointInfo(pt);
       const isCurrentStop = !pt.isHome && i === confirmedCount - 1;
       const isOrigin = i === 0;
