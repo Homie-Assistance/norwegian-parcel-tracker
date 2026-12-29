@@ -214,7 +214,11 @@ async def _async_register_services(hass: HomeAssistant) -> None:
             raise ServiceValidationError(
                 translation_domain=DOMAIN,
                 translation_key=f"add_{reason}",
-                translation_placeholders={"tracking_number": tracking_number},
+                # Includes the carrier's own message when the flow passed one on.
+                translation_placeholders={
+                    "tracking_number": tracking_number,
+                    **(result.get("description_placeholders") or {}),
+                },
             )
         # Tag the parcel with the calling user's ID so the panel can filter by owner.
         # Parcels added via email watcher have no user_id and remain unowned (visible to all).

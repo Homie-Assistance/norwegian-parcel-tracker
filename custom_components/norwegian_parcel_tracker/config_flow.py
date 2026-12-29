@@ -14,7 +14,7 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from .api import (
     CaiNiaoTrackingClient, CaiNiaoTrackingError,
     HelthjemTrackingClient, HelthjemTrackingError,
-    PostenTrackingClient, PostenTrackingError,
+    PostenNotFoundError, PostenTrackingClient, PostenTrackingError,
 )
 from .const import (
     CARRIER_CAINIAO,
@@ -320,15 +320,19 @@ class NorwegianParcelTrackerConfigFlow(config_entries.ConfigFlow, domain=DOMAIN)
             options=user_input or {},
         )
 
-    async def _async_show_parcel_form(self, errors: dict | None = None):
+    async def _async_show_parcel_form(self, errors: dict | None = None, placeholders: dict | None = None):
         schema = vol.Schema({
             vol.Required(CONF_TRACKING_NUMBER): str,
             vol.Optional(CONF_DISPLAY_NAME): str,
         })
-        return self.async_show_form(step_id="user", data_schema=schema, errors=errors or {})
+        return self.async_show_form(
+            step_id="user", data_schema=schema, errors=errors or {},
+            description_placeholders=placeholders or None,
+        )
 
     async def _async_validate_parcel(self, user_input: dict[str, Any]):
         errors: dict[str, str] = {}
+        placeholders: dict[str, str] = {}
         tracking_number = str(user_input[CONF_TRACKING_NUMBER]).strip()
         await self.async_set_unique_id(tracking_number.upper())
         self._abort_if_unique_id_configured()
@@ -359,8 +363,13 @@ class NorwegianParcelTrackerConfigFlow(config_entries.ConfigFlow, domain=DOMAIN)
 
         if parcel is None and not errors:
             try:
-                parcel = await PostenTrackingClient(session).async_get_tracking(tracking_number)
+                language = "en" if (self.hass.config.language or "")[:2].lower() == "en" else None
+                parcel = await PostenTrackingClient(session).async_get_tracking(tracking_number, language)
                 carrier = CARRIER_POSTEN
+            except PostenNotFoundError as err:
+                # Posten answered and has no such shipment: pass its own message on.
+                errors["base"] = "posten_not_found"
+                placeholders["carrier_message"] = str(err)
             except PostenTrackingError:
                 if carrier_hint == "helthjem":
                     errors["base"] = "helthjem_cannot_connect"
@@ -391,7 +400,7 @@ class NorwegianParcelTrackerConfigFlow(config_entries.ConfigFlow, domain=DOMAIN)
                 },
             )
 
-        return await self._async_show_parcel_form(errors)
+        return await self._async_show_parcel_form(errors, placeholders)
 
     async def async_step_integration_discovery(self, discovery_info: dict[str, Any]):
         """Handle a tracking number queued for approval by the email watcher."""

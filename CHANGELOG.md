@@ -4,6 +4,7 @@
 
 - **Add parcel: first parcel never appeared**: when the parcel list was empty, a newly added parcel did not show up in the panel until the page was reloaded. The panel only updated an existing table, and the empty view has none. It now draws the list when the first parcel arrives.
 - **Add parcel: no feedback on failure**: the `add_parcel` service returned as if it had worked when the tracking number was rejected, the carrier could not be reached, or the parcel was already tracked. It now raises an error that states the reason (English and Norwegian). The panel's Add dialog stays open with "Checking…" while Home Assistant looks the number up, closes when the parcel is added, and shows the reason if it is not. A rejected number also no longer leaves an unfinished setup flow behind in Home Assistant.
+- **Posten's own message for an unknown number**: when Posten has no shipment for the tracking number, the Add dialog now shows the message from Posten's tracking site, for example "Posten: Beklager, vi fant ingen sending med sporingsnummer …". The text is in English when Home Assistant's language is English. Before, this case was reported as an unsupported tracking number.
 - **Behaviour change for automations**: an automation or script that calls `add_parcel` with a number that is already tracked or not recognised now gets an error instead of silent success. Add `continue_on_error: true` to the action if that is expected.
 
 ## 2.6.1

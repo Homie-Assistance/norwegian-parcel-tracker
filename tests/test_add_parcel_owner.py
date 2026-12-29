@@ -178,3 +178,24 @@ async def test_remove_parcel_denied_for_non_owner():
     with pytest.raises(ServiceValidationError):
         await handler(call)
     hass.config_entries.async_remove.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_carrier_message_is_passed_to_the_caller():
+    """Posten's own not-found text reaches the error shown to the user."""
+    handler, _ = await _make_handler(
+        FlowResultType.FORM,
+        {
+            "flow_id": "flow-2",
+            "errors": {"base": "posten_not_found"},
+            "description_placeholders": {"carrier_message": "Beklager, vi fant ingen sending"},
+        },
+    )
+    call = SimpleNamespace(data={"tracking_number": "3707"}, context=None)
+    with pytest.raises(ServiceValidationError) as exc:
+        await handler(call)
+    assert exc.value.translation_key == "add_posten_not_found"
+    assert exc.value.translation_placeholders == {
+        "tracking_number": "3707",
+        "carrier_message": "Beklager, vi fant ingen sending",
+    }

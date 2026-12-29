@@ -208,3 +208,31 @@ def test_patch_handles_empty_stream():
     _patch_parcel_from_raw_stream(parcel, "")
     assert parcel.home_delivery_url is None
     assert parcel.sender_name is None
+
+
+# ── Posten's own error message on an unknown tracking number ─────────────────
+
+_NOT_FOUND_HTML = (
+    '<form></form><div data-testid="errorboundary-errorstate-notfound">'
+    '<h2 class="mb-8 text-body large:mb-12">Beklager, vi fant ingen sending med '
+    'sporingsnummer 370722152795666400</h2><ul class="hds-list"><li>Sjekk om du har '
+    'skrevet nummeret riktig.</li></ul></div>'
+)
+
+
+def test_posten_error_message_extracts_not_found_heading():
+    from custom_components.norwegian_parcel_tracker.api import _posten_error_message
+    assert _posten_error_message(_NOT_FOUND_HTML) == (
+        "Beklager, vi fant ingen sending med sporingsnummer 370722152795666400"
+    )
+
+
+def test_posten_error_message_unescapes_and_strips_markup():
+    from custom_components.norwegian_parcel_tracker.api import _posten_error_message
+    page = '<div data-testid="errorboundary-errorstate-notfound"><h2>Sorry, we didn&#x27;t find <b>it</b></h2></div>'
+    assert _posten_error_message(page) == "Sorry, we didn't find it"
+
+
+def test_posten_error_message_none_when_page_has_no_error_block():
+    from custom_components.norwegian_parcel_tracker.api import _posten_error_message
+    assert _posten_error_message("<html><body>Bad gateway</body></html>") is None

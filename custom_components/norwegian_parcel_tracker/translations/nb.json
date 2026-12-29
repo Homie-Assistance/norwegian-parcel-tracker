@@ -86,6 +86,7 @@
       "cannot_connect": "Kunne ikke hente sporingsinformasjon fra Posten/Bring",
       "helthjem_cannot_connect": "Kunne ikke hente sporingsinformasjon fra Helthjem",
       "unsupported_tracking_number": "Ugyldig eller ikke-støttet sporingsnummer. Integrasjonen støtter Bring, Helthjem, Posten og AliExpress/Cainiao (LP…/LX…/RX…/AP…-numre).",
+      "posten_not_found": "Posten fant ingen sending med dette sporingsnummeret. Sjekk at nummeret er skrevet riktig.",
       "cainiao_cannot_connect": "Kunne ikke hente sporingsdata fra Cainiao. Kontroller internettilkoblingen.",
       "unknown": "Uventet feil",
       "cannot_connect_imap": "Kunne ikke koble til IMAP-serveren. Kontroller serveradressen og porten.",
@@ -353,6 +354,9 @@
     },
     "add_already_tracked": {
       "message": "Pakken {tracking_number} spores allerede."
+    },
+    "add_posten_not_found": {
+      "message": "Posten: {carrier_message}"
     },
     "add_unsupported_tracking_number": {
       "message": "Ingen transportør kjente igjen sporingsnummeret {tracking_number}. Sjekk nummeret; Posten/Bring, Helthjem og AliExpress/Cainiao støttes."

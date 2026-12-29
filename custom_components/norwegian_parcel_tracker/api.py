@@ -18,6 +18,10 @@ class PostenTrackingError(Exception):
     """Raised when tracking data cannot be fetched or parsed."""
 
 
+class PostenNotFoundError(PostenTrackingError):
+    """Posten has no shipment for the tracking number; the message is Posten's own text."""
+
+
 class HelthjemTrackingError(Exception):
     """Raised when Helthjem tracking data cannot be fetched or parsed."""
 
@@ -125,8 +129,11 @@ class PostenTrackingClient:
     def __init__(self, session: aiohttp.ClientSession) -> None:
         self._session = session
 
-    async def async_get_tracking(self, tracking_number: str) -> ParcelData:
+    async def async_get_tracking(self, tracking_number: str, language: str | None = None) -> ParcelData:
+        """Fetch and parse the tracking page; `language="en"` asks Posten for English text."""
         url = f"https://sporing.posten.no/sporing/{tracking_number}"
+        if language == "en":
+            url += "?lang=en"
         headers = {
             "User-Agent": "Mozilla/5.0 HomeAssistant NorwegianParcelTracker/0.1.3",
             "Accept": "text/html,application/xhtml+xml",
@@ -134,6 +141,10 @@ class PostenTrackingClient:
         }
         async with self._session.get(url, headers=headers, timeout=aiohttp.ClientTimeout(total=25)) as resp:
             text = await resp.text()
+            if resp.status == 404:
+                raise PostenNotFoundError(
+                    _posten_error_message(text) or f"Posten returned HTTP {resp.status}"
+                )
             if resp.status >= 400:
                 raise PostenTrackingError(f"Posten returned HTTP {resp.status}")
         return parse_tracking_html(text, tracking_number)
@@ -224,6 +235,23 @@ def _parcel_from_helthjem(data: dict[str, Any], tracking_number: str) -> ParcelD
         delivery_method="Helthjem",
         events=events,
     )
+
+
+def _posten_error_message(text: str) -> str | None:
+    """Return the heading of Posten's error block on a tracking page, as plain text.
+
+    Posten answers an unknown tracking number with HTTP 404 and a block such as
+    `<div data-testid="errorboundary-errorstate-notfound"><h2>Beklager, vi fant ingen
+    sending …</h2>`.  Returns None when the page has no such block.
+    """
+    match = re.search(
+        r'data-testid="errorboundary-errorstate-[^"]*"[^>]*>\s*<h2[^>]*>(.*?)</h2>', text, re.S
+    )
+    if not match:
+        return None
+    message = html.unescape(re.sub(r"<[^>]+>", "", match.group(1)))
+    message = re.sub(r"\s+", " ", message).strip()
+    return message[:300] or None
 
 
 def parse_tracking_html(text: str, tracking_number: str) -> ParcelData:

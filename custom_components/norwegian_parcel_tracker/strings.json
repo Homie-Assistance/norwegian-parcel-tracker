@@ -82,6 +82,7 @@
       "cannot_connect": "Could not fetch tracking data from Posten/Bring",
       "helthjem_cannot_connect": "Could not fetch tracking data from Helthjem",
       "unsupported_tracking_number": "Invalid or unsupported tracking number. This integration only supports Bring, Helthjem, and Posten. Support for more delivery companies is planned and coming in the near future.",
+      "posten_not_found": "Posten found no shipment with this tracking number. Check that the number is typed correctly.",
       "unknown": "Unexpected error",
       "cannot_connect_imap": "Could not connect to the IMAP server. Check the server address and port.",
       "invalid_auth": "Login failed. Check your username and password (use an app password for Gmail/Microsoft).",
