@@ -350,6 +350,24 @@
   "exceptions": {
     "not_owner": {
       "message": "Du er ikke eier av pakken {tracking_number}."
+    },
+    "add_already_tracked": {
+      "message": "Pakken {tracking_number} spores allerede."
+    },
+    "add_unsupported_tracking_number": {
+      "message": "Ingen transportør kjente igjen sporingsnummeret {tracking_number}. Sjekk nummeret; Posten/Bring, Helthjem og AliExpress/Cainiao støttes."
+    },
+    "add_cannot_connect": {
+      "message": "Kunne ikke hente sporingsdata for {tracking_number} fra Posten/Bring. Prøv igjen senere."
+    },
+    "add_helthjem_cannot_connect": {
+      "message": "Kunne ikke hente sporingsdata for {tracking_number} fra Helthjem. Prøv igjen senere."
+    },
+    "add_cainiao_cannot_connect": {
+      "message": "Kunne ikke hente sporingsdata for {tracking_number} fra AliExpress/Cainiao. Prøv igjen senere."
+    },
+    "add_unknown": {
+      "message": "Pakken {tracking_number} kunne ikke legges til på grunn av en uventet feil. Se Home Assistant-loggen."
     }
   }
 }

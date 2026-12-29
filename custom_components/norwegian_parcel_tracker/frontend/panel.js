@@ -113,7 +113,11 @@ class NorwegianParcelTrackerPanel extends HTMLElement {
 
   _patchParcelRows() {
     const tbody = this._shadow.querySelector(".parcel-table tbody");
-    if (!tbody) return;
+    if (!tbody) {
+      // The empty-list view has no table to patch, so the first parcel needs a full render.
+      if (this._parcels.length > 0) this._render();
+      return;
+    }
     tbody.innerHTML = this._buildParcelRows();
     this._shadow.querySelectorAll(".parcel-row").forEach((row) => {
       row.addEventListener("click", () => this._selectParcel(row.dataset.id));
@@ -428,7 +432,7 @@ class NorwegianParcelTrackerPanel extends HTMLElement {
   }
 
   _callService(domain, service, data) {
-    if (this._hass) this._hass.callService(domain, service, data);
+    return this._hass ? this._hass.callService(domain, service, data) : Promise.resolve();
   }
 
   // ── Modal system ──────────────────────────────────────────────────────────
@@ -531,6 +535,7 @@ class NorwegianParcelTrackerPanel extends HTMLElement {
         <input class="npt-input" id="npt-tn-inp" type="text" placeholder="e.g. 00370726600123456789" maxlength="60" autocomplete="off" spellcheck="false">
         <span class="npt-label" style="margin-top:10px">${this._isNo ? "Visningsnavn (valgfritt)" : "Display name (optional)"}</span>
         <input class="npt-input" id="npt-name-inp" type="text" placeholder="${this._isNo ? "f.eks. Ny laptop" : "e.g. New laptop"}" maxlength="100">
+        <div id="npt-add-msg" role="alert" style="min-height:1.3em;margin-top:10px;font-size:0.9em;color:var(--error-color,#cf6679)"></div>
         <div class="npt-actions">
           <button class="npt-btn npt-btn-secondary" id="npt-cancel">${this._t("Cancel")}</button>
           <button class="npt-btn npt-btn-primary" id="npt-save">${this._isNo ? "Legg til" : "Add"}</button>
@@ -546,8 +551,33 @@ class NorwegianParcelTrackerPanel extends HTMLElement {
       const data = { tracking_number };
       const name = nameInp.value.trim();
       if (name) data.name = name;
-      this._callService("norwegian_parcel_tracker", "add_parcel", data);
-      this._closeModal();
+      // HA looks the number up at the carrier before it answers, so keep the dialog
+      // open until then and show the reason here if the parcel was not added.
+      const saveBtn = overlay.querySelector("#npt-save");
+      const msg = overlay.querySelector("#npt-add-msg");
+      const addLabel = saveBtn.textContent;
+      saveBtn.disabled = true;
+      saveBtn.textContent = this._isNo ? "Sjekker…" : "Checking…";
+      msg.textContent = "";
+      this._callService("norwegian_parcel_tracker", "add_parcel", data).then(
+        () => this._closeModal(),
+        (err) => {
+          const no = {
+            add_already_tracked: "Denne pakken spores allerede.",
+            add_unsupported_tracking_number: "Ingen transportør kjente igjen dette sporingsnummeret. Sjekk nummeret.",
+            add_cannot_connect: "Kunne ikke hente sporingsdata fra Posten/Bring. Prøv igjen senere.",
+            add_helthjem_cannot_connect: "Kunne ikke hente sporingsdata fra Helthjem. Prøv igjen senere.",
+            add_cainiao_cannot_connect: "Kunne ikke hente sporingsdata fra AliExpress/Cainiao. Prøv igjen senere.",
+            add_unknown: "Pakken kunne ikke legges til på grunn av en uventet feil. Se Home Assistant-loggen.",
+          };
+          const fallback = String((err && err.message) || err || "").replace(/^Validation error: /, "")
+            || (this._isNo ? "Pakken kunne ikke legges til." : "The parcel could not be added.");
+          msg.textContent = (this._isNo && err && no[err.translation_key]) || fallback;
+          saveBtn.disabled = false;
+          saveBtn.textContent = addLabel;
+          tnInp.focus();
+        },
+      );
     };
     overlay.querySelector("#npt-save").addEventListener("click", doAdd);
     tnInp.addEventListener("keydown", (e) => { if (e.key === "Enter") nameInp.focus(); if (e.key === "Escape") this._closeModal(); });

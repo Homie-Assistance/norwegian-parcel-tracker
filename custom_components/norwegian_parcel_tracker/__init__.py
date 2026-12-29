@@ -199,12 +199,27 @@ async def _async_register_services(hass: HomeAssistant) -> None:
             context={"source": "user"},
             data={"tracking_number": tracking_number, "name": name},
         )
+        result_type = result.get("type")
+        if result_type != FlowResultType.CREATE_ENTRY:
+            # The flow did not create a parcel. Tell the caller why instead of returning
+            # as if it worked. A FORM result means validation failed and the flow is now
+            # waiting for input nobody will give, so remove it.
+            if result_type == FlowResultType.FORM:
+                hass.config_entries.flow.async_abort(result["flow_id"])
+                reason = (result.get("errors") or {}).get("base") or "unknown"
+            elif result.get("reason") == "already_configured":
+                reason = "already_tracked"
+            else:
+                reason = "unknown"
+            raise ServiceValidationError(
+                translation_domain=DOMAIN,
+                translation_key=f"add_{reason}",
+                translation_placeholders={"tracking_number": tracking_number},
+            )
         # Tag the parcel with the calling user's ID so the panel can filter by owner.
-        # Only tag when the flow actually created a new entry — do not overwrite the
-        # owner when a duplicate tracking number is added (the flow aborts, type != create_entry).
         # Parcels added via email watcher have no user_id and remain unowned (visible to all).
         user_id = call.context.user_id if call.context else None
-        if user_id and result.get("type") == FlowResultType.CREATE_ENTRY:
+        if user_id:
             meta: ParcelMetaStore | None = hass.data.get(DOMAIN, {}).get("_meta")
             if meta:
                 await meta.async_set(tracking_number.upper(), owner_user_id=user_id)

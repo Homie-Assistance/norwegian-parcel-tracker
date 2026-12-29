@@ -288,6 +288,24 @@
   "exceptions": {
     "not_owner": {
       "message": "You are not the owner of parcel {tracking_number}."
+    },
+    "add_already_tracked": {
+      "message": "Parcel {tracking_number} is already being tracked."
+    },
+    "add_unsupported_tracking_number": {
+      "message": "No carrier recognised tracking number {tracking_number}. Check the number; Posten/Bring, Helthjem and AliExpress/Cainiao are supported."
+    },
+    "add_cannot_connect": {
+      "message": "Could not fetch tracking data for {tracking_number} from Posten/Bring. Try again later."
+    },
+    "add_helthjem_cannot_connect": {
+      "message": "Could not fetch tracking data for {tracking_number} from Helthjem. Try again later."
+    },
+    "add_cainiao_cannot_connect": {
+      "message": "Could not fetch tracking data for {tracking_number} from AliExpress/Cainiao. Try again later."
+    },
+    "add_unknown": {
+      "message": "Parcel {tracking_number} could not be added because of an unexpected error. See the Home Assistant log."
     }
   }
 }

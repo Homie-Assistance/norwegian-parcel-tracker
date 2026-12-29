@@ -13,18 +13,24 @@ from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.exceptions import ServiceValidationError
 
 
-async def _make_handler(flow_result_type: str):
+_last_hass = None
+
+
+async def _make_handler(flow_result_type: str, extra: dict | None = None):
     """Register services against a mock hass and return the add_parcel handler."""
     hass = MagicMock()
     hass.services.has_service.return_value = False
-    hass.config_entries.flow.async_init = AsyncMock(
-        return_value={"type": flow_result_type, "result": MagicMock(unique_id="JD123")}
-    )
+    flow_result = {"type": flow_result_type, "result": MagicMock(unique_id="JD123")}
+    flow_result.update(extra or {})
+    hass.config_entries.flow.async_init = AsyncMock(return_value=flow_result)
+    hass.config_entries.flow.async_abort = MagicMock()
     meta = MagicMock()
     meta.async_set = AsyncMock()
     hass.data = {DOMAIN: {"_meta": meta}}
     hass.services.async_register = MagicMock()
 
+    global _last_hass
+    _last_hass = hass
     await _async_register_services(hass)
 
     # Extract the handler registered for "add_parcel"
@@ -57,8 +63,38 @@ async def test_abort_does_not_tag_owner():
         data={"tracking_number": "jd123"},
         context=SimpleNamespace(user_id="user-abc"),
     )
-    await handler(call)
+    with pytest.raises(ServiceValidationError):
+        await handler(call)
     meta.async_set.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_duplicate_reports_already_tracked():
+    """A duplicate tracking number is reported to the caller, not swallowed."""
+    handler, _ = await _make_handler(FlowResultType.ABORT, {"reason": "already_configured"})
+    call = SimpleNamespace(data={"tracking_number": "jd123"}, context=None)
+    with pytest.raises(ServiceValidationError) as exc:
+        await handler(call)
+    assert exc.value.translation_key == "add_already_tracked"
+    assert exc.value.translation_placeholders == {"tracking_number": "jd123"}
+
+
+@pytest.mark.asyncio
+async def test_failed_validation_reports_reason_and_closes_flow():
+    """A rejected tracking number raises with the reason and removes the open flow."""
+    handler, meta = await _make_handler(
+        FlowResultType.FORM,
+        {"flow_id": "flow-1", "errors": {"base": "unsupported_tracking_number"}},
+    )
+    call = SimpleNamespace(
+        data={"tracking_number": "nonsense"},
+        context=SimpleNamespace(user_id="user-abc"),
+    )
+    with pytest.raises(ServiceValidationError) as exc:
+        await handler(call)
+    assert exc.value.translation_key == "add_unsupported_tracking_number"
+    meta.async_set.assert_not_awaited()
+    assert _last_hass.config_entries.flow.async_abort.call_args.args == ("flow-1",)
 
 
 @pytest.mark.asyncio

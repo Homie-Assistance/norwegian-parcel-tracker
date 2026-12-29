@@ -38,11 +38,14 @@ _def_module.FlowResultType = _FlowResultType
 sys.modules["homeassistant.data_entry_flow"] = _def_module
 
 # homeassistant.exceptions needs real exception classes so pytest.raises works.
-# ServiceValidationError accepts translation kwargs in real HA; ignore them here.
+# ServiceValidationError keeps its translation kwargs as attributes, as in real HA.
 _exc_module = types.ModuleType("homeassistant.exceptions")
 class ServiceValidationError(Exception):
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, translation_domain=None, translation_key=None, translation_placeholders=None):
         super().__init__(*args)
+        self.translation_domain = translation_domain
+        self.translation_key = translation_key
+        self.translation_placeholders = translation_placeholders
 class HomeAssistantError(Exception):
     pass
 _exc_module.ServiceValidationError = ServiceValidationError
