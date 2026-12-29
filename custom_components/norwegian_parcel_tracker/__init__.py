@@ -15,7 +15,7 @@ import homeassistant.helpers.config_validation as cv
 import homeassistant.helpers.device_registry as dr
 import voluptuous as vol
 
-from .const import CONF_DISPLAY_NAME, CONF_ENTRY_TYPE, CONF_TRACKING_NUMBER, DOMAIN, ENTRY_TYPE_EMAIL_WATCHER, ENTRY_TYPE_GLOBAL, GLOBAL_ENTRY_UNIQUE_ID, VERSION
+from .const import CONF_ADD_ANYWAY, CONF_DISPLAY_NAME, CONF_ENTRY_TYPE, CONF_TRACKING_NUMBER, DOMAIN, ENTRY_TYPE_EMAIL_WATCHER, ENTRY_TYPE_GLOBAL, GLOBAL_ENTRY_UNIQUE_ID, VERSION
 from .coordinator import PostenTrackingCoordinator
 from .email_watcher import EmailWatcherCoordinator
 from .event_history import ParcelEventHistory, ParcelMetaStore
@@ -197,7 +197,11 @@ async def _async_register_services(hass: HomeAssistant) -> None:
         result = await hass.config_entries.flow.async_init(
             DOMAIN,
             context={"source": "user"},
-            data={"tracking_number": tracking_number, "name": name},
+            data={
+                "tracking_number": tracking_number,
+                "name": name,
+                CONF_ADD_ANYWAY: bool(call.data.get(CONF_ADD_ANYWAY)),
+            },
         )
         result_type = result.get("type")
         if result_type != FlowResultType.CREATE_ENTRY:

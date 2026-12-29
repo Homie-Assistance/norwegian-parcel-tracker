@@ -16,12 +16,13 @@ from homeassistant.util import dt as dt_util
 from .api import (
     CaiNiaoTrackingClient, CaiNiaoTrackingError,
     HelthjemTrackingClient, HelthjemTrackingError,
-    PostenTrackingClient, PostenTrackingError,
+    PostenNotFoundError, PostenTrackingClient, PostenTrackingError,
     ParcelData,
 )
 from .event_history import DeliveryStatsStore, ParcelEventHistory
 from .geocoder import NominatimGeocoder
 from .const import (
+    STATUS_AWAITING_CARRIER,
     CARRIER_CAINIAO,
     CARRIER_HELTHJEM,
     CARRIER_POSTEN,
@@ -165,6 +166,24 @@ class PostenTrackingCoordinator(DataUpdateCoordinator[ParcelData]):
     async def _async_update_data(self) -> ParcelData:
         try:
             parcel = await self.client.async_get_tracking(self.tracking_number)
+        except PostenNotFoundError as err:
+            # Posten does not know the number (yet). A parcel that never had real data
+            # stays listed as "awaiting" and is polled until Posten registers it. A parcel
+            # that had data keeps it: its update fails like any other carrier error.
+            previous = getattr(self, "data", None)
+            if previous is not None and previous.current_status != STATUS_AWAITING_CARRIER:
+                raise UpdateFailed(str(err)) from err
+            english = self._get_effective_language() == LANGUAGE_ENGLISH
+            return ParcelData(
+                tracking_number=self.tracking_number,
+                sender_name=str(self.entry.data.get(CONF_DISPLAY_NAME) or "").strip() or None,
+                current_status=STATUS_AWAITING_CARRIER,
+                status_description=(
+                    "Waiting for Posten to register the parcel" if english
+                    else "Venter på at Posten registrerer pakken"
+                ),
+                status_authoritative=True,
+            )
         except (PostenTrackingError, HelthjemTrackingError, CaiNiaoTrackingError) as err:
             raise UpdateFailed(str(err)) from err
         finally:

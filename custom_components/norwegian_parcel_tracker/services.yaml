@@ -8,6 +8,10 @@ add_parcel:
       required: false
       selector:
         text:
+    add_anyway:
+      required: false
+      selector:
+        boolean:
 
 refresh:
   fields:

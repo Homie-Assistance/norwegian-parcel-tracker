@@ -11,6 +11,10 @@ GLOBAL_ENTRY_UNIQUE_ID = "norwegian_parcel_tracker_global"
 # ── Parcel entry config ────────────────────────────────────────────────────────
 CONF_TRACKING_NUMBER = "tracking_number"
 CONF_DISPLAY_NAME = "name"
+# Set by add_parcel when the user chooses to track a number the carrier does not know yet.
+CONF_ADD_ANYWAY = "add_anyway"
+# Status of a parcel that was added before the carrier registered its tracking number.
+STATUS_AWAITING_CARRIER = "AWAITING_CARRIER"
 
 # ── Language ───────────────────────────────────────────────────────────────────
 CONF_LANGUAGE = "language"

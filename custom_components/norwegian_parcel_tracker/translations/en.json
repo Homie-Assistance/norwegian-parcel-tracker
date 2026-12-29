@@ -252,6 +252,10 @@
         "name": {
           "name": "Display name",
           "description": "Optional friendly name shown in the integration list."
+        },
+        "add_anyway": {
+          "name": "Add anyway",
+          "description": "Add the parcel even if Posten does not know the tracking number yet. It is listed as waiting until Posten registers it."
         }
       }
     },

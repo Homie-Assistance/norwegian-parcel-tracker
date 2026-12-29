@@ -17,6 +17,7 @@ from .api import (
     PostenNotFoundError, PostenTrackingClient, PostenTrackingError,
 )
 from .const import (
+    CONF_ADD_ANYWAY,
     CARRIER_CAINIAO,
     CARRIER_HELTHJEM,
     CARRIER_POSTEN,
@@ -381,7 +382,17 @@ class NorwegianParcelTrackerConfigFlow(config_entries.ConfigFlow, domain=DOMAIN)
                 _LOGGER.exception("Unexpected error validating tracking number")
                 errors["base"] = "unknown"
 
-        if parcel is not None:
+        # The user chose to track a number Posten does not know yet (for example a
+        # parcel still abroad). The coordinator lists it as awaiting until Posten has it.
+        add_unknown = (
+            parcel is None
+            and errors.get("base") == "posten_not_found"
+            and bool(user_input.get(CONF_ADD_ANYWAY))
+        )
+        if add_unknown:
+            carrier = CARRIER_POSTEN
+
+        if parcel is not None or add_unknown:
             display_name = str(user_input.get(CONF_DISPLAY_NAME) or "").strip()
             if carrier == CARRIER_CAINIAO:
                 carrier_label = "AliExpress"
@@ -389,7 +400,8 @@ class NorwegianParcelTrackerConfigFlow(config_entries.ConfigFlow, domain=DOMAIN)
                 carrier_label = "Helthjem"
             else:
                 carrier_label = "Posten"
-            title = display_name or parcel.sender_name or f"{carrier_label} {tracking_number}"
+            sender_name = parcel.sender_name if parcel is not None else None
+            title = display_name or sender_name or f"{carrier_label} {tracking_number}"
             return self.async_create_entry(
                 title=title,
                 data={

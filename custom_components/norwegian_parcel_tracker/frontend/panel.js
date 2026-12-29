@@ -538,6 +538,7 @@ class NorwegianParcelTrackerPanel extends HTMLElement {
         <div id="npt-add-msg" role="alert" style="min-height:1.3em;margin-top:10px;font-size:0.9em;color:var(--error-color,#cf6679)"></div>
         <div class="npt-actions">
           <button class="npt-btn npt-btn-secondary" id="npt-cancel">${this._t("Cancel")}</button>
+          <button class="npt-btn npt-btn-secondary" id="npt-add-anyway" hidden>${this._isNo ? "Legg til likevel" : "Add anyway"}</button>
           <button class="npt-btn npt-btn-primary" id="npt-save">${this._isNo ? "Legg til" : "Add"}</button>
         </div>
       </div>`);
@@ -545,18 +546,23 @@ class NorwegianParcelTrackerPanel extends HTMLElement {
     const nameInp = overlay.querySelector("#npt-name-inp");
     tnInp.focus();
     overlay.querySelector("#npt-cancel").addEventListener("click", () => this._closeModal());
-    const doAdd = () => {
+    const anywayBtn = overlay.querySelector("#npt-add-anyway");
+    // "Add anyway" belongs to the number Posten just rejected; hide it once the number is edited.
+    tnInp.addEventListener("input", () => { anywayBtn.hidden = true; });
+    const doAdd = (addAnyway = false) => {
       const tracking_number = tnInp.value.trim().replace(/\s+/g, "");
       if (!tracking_number) { tnInp.style.borderColor = "var(--error-color, #cf6679)"; tnInp.focus(); return; }
       const data = { tracking_number };
       const name = nameInp.value.trim();
       if (name) data.name = name;
+      if (addAnyway) data.add_anyway = true;
       // HA looks the number up at the carrier before it answers, so keep the dialog
       // open until then and show the reason here if the parcel was not added.
       const saveBtn = overlay.querySelector("#npt-save");
       const msg = overlay.querySelector("#npt-add-msg");
       const addLabel = saveBtn.textContent;
       saveBtn.disabled = true;
+      anywayBtn.disabled = true;
       saveBtn.textContent = this._isNo ? "Sjekker…" : "Checking…";
       msg.textContent = "";
       this._callService("norwegian_parcel_tracker", "add_parcel", data).then(
@@ -573,13 +579,24 @@ class NorwegianParcelTrackerPanel extends HTMLElement {
           const fallback = String((err && err.message) || err || "").replace(/^Validation error: /, "")
             || (this._isNo ? "Pakken kunne ikke legges til." : "The parcel could not be added.");
           msg.textContent = (this._isNo && err && no[err.translation_key]) || fallback;
+          // Posten does not know the number: let the user correct it, or track it anyway
+          // (a parcel from abroad is often unknown to Posten until it reaches Norway).
+          const unknownAtPosten = !!err && err.translation_key === "add_posten_not_found";
+          if (unknownAtPosten) {
+            msg.textContent = msg.textContent.replace(/[.\s]+$/, "") + "." + (this._isNo
+              ? " Rett nummeret og prøv igjen, eller legg det til likevel hvis pakken ikke har kommet til Norge ennå."
+              : " Correct the number and try again, or add it anyway if the parcel has not reached Norway yet.");
+          }
+          anywayBtn.hidden = !unknownAtPosten;
+          anywayBtn.disabled = false;
           saveBtn.disabled = false;
           saveBtn.textContent = addLabel;
           tnInp.focus();
         },
       );
     };
-    overlay.querySelector("#npt-save").addEventListener("click", doAdd);
+    overlay.querySelector("#npt-save").addEventListener("click", () => doAdd());
+    anywayBtn.addEventListener("click", () => doAdd(true));
     tnInp.addEventListener("keydown", (e) => { if (e.key === "Enter") nameInp.focus(); if (e.key === "Escape") this._closeModal(); });
     nameInp.addEventListener("keydown", (e) => { if (e.key === "Enter") doAdd(); if (e.key === "Escape") this._closeModal(); });
   }

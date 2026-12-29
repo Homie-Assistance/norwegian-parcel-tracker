@@ -199,3 +199,20 @@ async def test_carrier_message_is_passed_to_the_caller():
         "tracking_number": "3707",
         "carrier_message": "Beklager, vi fant ingen sending",
     }
+
+
+@pytest.mark.asyncio
+async def test_add_anyway_is_passed_to_the_flow():
+    """The caller's choice to add an unknown number reaches the config flow."""
+    handler, _ = await _make_handler(FlowResultType.CREATE_ENTRY)
+    call = SimpleNamespace(data={"tracking_number": "3707", "add_anyway": True}, context=None)
+    await handler(call)
+    assert _last_hass.config_entries.flow.async_init.call_args.kwargs["data"]["add_anyway"] is True
+
+
+@pytest.mark.asyncio
+async def test_add_anyway_defaults_to_false():
+    handler, _ = await _make_handler(FlowResultType.CREATE_ENTRY)
+    call = SimpleNamespace(data={"tracking_number": "3707"}, context=None)
+    await handler(call)
+    assert _last_hass.config_entries.flow.async_init.call_args.kwargs["data"]["add_anyway"] is False
