@@ -41,10 +41,9 @@ class NominatimGeocoder:
     async def async_load(self) -> None:
         data = await self._store.async_load() or {}
         raw: dict[str, Any] = data.get("cache", {})
-        self._cache = {
-            k: tuple(v) if v is not None else None  # type: ignore[misc]
-            for k, v in raw.items()
-        }
+        # Entries without coordinates are dropped. Versions up to 2.6.2 stored a failed
+        # request as "no such place", which blanked that place for good.
+        self._cache = {k: tuple(v) for k, v in raw.items() if v}  # type: ignore[misc]
         self._loaded = True
 
     async def geocode(
@@ -62,9 +61,12 @@ class NominatimGeocoder:
         if key in self._cache:
             return self._cache[key]
 
-        coords = await self._fetch(postal_code, city, country)
+        answered, coords = await self._fetch(postal_code, city, country)
+        if not answered:
+            return None  # network or server error: not cached, the next poll tries again
         self._cache[key] = coords
-        await self._store.async_delay_save(
+        # async_delay_save is a plain callback in Home Assistant: it must not be awaited.
+        self._store.async_delay_save(
             lambda: {"cache": {k: list(v) if v else None for k, v in self._cache.items()}},
             30,
         )
@@ -74,8 +76,9 @@ class NominatimGeocoder:
         self,
         postal_code: str | None,
         city: str | None,
-        country: str,
-    ) -> tuple[float, float] | None:
+        country: str | None,
+    ) -> tuple[bool, tuple[float, float] | None]:
+        """Ask Nominatim. Returns (answered, coords); answered is False on any failure."""
         global _nominatim_last
         lock = _get_lock()
         async with lock:
@@ -105,11 +108,11 @@ class NominatimGeocoder:
             ) as resp:
                 if resp.status != 200:
                     _LOGGER.debug("Nominatim returned %s for %s/%s", resp.status, postal_code, city)
-                    return None
+                    return False, None
                 data = await resp.json(content_type=None)
                 if not data:
-                    return None
-                return float(data[0]["lat"]), float(data[0]["lon"])
+                    return True, None
+                return True, (float(data[0]["lat"]), float(data[0]["lon"]))
         except Exception as exc:
             _LOGGER.debug("Nominatim geocode failed for %s/%s: %s", postal_code, city, exc)
-            return None
+            return False, None

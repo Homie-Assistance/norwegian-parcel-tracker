@@ -220,3 +220,48 @@ def test_translation_files_are_valid_json():
     for path in tr_dir.glob("*.json"):
         with open(path) as f:
             json.load(f)  # raises on invalid JSON
+
+
+# ── Place names: Cainiao puts them in the text as "[Place] description" ──────
+
+def _entry_with(descs):
+    return {
+        "mailNo": "AP1",
+        "status": "DELIVERING",
+        "detailList": [
+            {"time": 1793552141000 + i * 1000, "standerdDesc": d, "desc": d, "actionCode": "LH_ARRIVE"}
+            for i, d in enumerate(descs)
+        ],
+    }
+
+
+def test_cainiao_place_in_brackets_becomes_the_event_location():
+    parcel = _parcel_from_cainiao(
+        _entry_with(["Package shipped out from warehouse", "[Shatian Town] Departed from sorting center",
+                     "[LØRENSKOG] Arrived at local delivery center"]),
+        "AP1",
+    )
+    by_desc = {e.description: e.location for e in parcel.events}
+    assert by_desc["[Shatian Town] Departed from sorting center"] == "Shatian Town"
+    assert by_desc["[LØRENSKOG] Arrived at local delivery center"] == "LØRENSKOG"
+    assert by_desc["Package shipped out from warehouse"] is None
+    assert parcel.as_dict()["latest_event_location"] == "LØRENSKOG"
+
+
+def test_cainiao_location_does_not_change_stored_event_identity():
+    """raw must stay untouched: the event-history key is built from it."""
+    parcel = _parcel_from_cainiao(_entry_with(["[Shatian Town] Departed from sorting center"]), "AP1")
+    assert "city" not in parcel.events[0].raw
+
+
+def test_cainiao_local_delivery_center_arrival_is_a_known_code():
+    assert _cainiao_action_to_status("GTMS_DO_ARRIVE") == "IN_TRANSIT"
+
+
+def test_last_seen_is_the_newest_event_that_names_a_place():
+    """The newest event often has no place ("Package delivered"); the card still shows one."""
+    entry = _entry_with(["[Shatian Town] Departed from sorting center",
+                         "[LØRENSKOG] Arrived at local delivery center", "Package delivered"])
+    parcel = _parcel_from_cainiao(entry, "AP1")
+    assert parcel.events[0].description == "Package delivered"
+    assert parcel.as_dict()["latest_event_location"] == "LØRENSKOG"

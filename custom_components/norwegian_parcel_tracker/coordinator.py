@@ -18,6 +18,7 @@ from .api import (
     HelthjemTrackingClient, HelthjemTrackingError,
     PostenNotFoundError, PostenTrackingClient, PostenTrackingError,
     ParcelData,
+    ParcelEvent,
 )
 from .event_history import DeliveryStatsStore, ParcelEventHistory
 from .geocoder import NominatimGeocoder
@@ -268,32 +269,50 @@ class PostenTrackingCoordinator(DataUpdateCoordinator[ParcelData]):
         if recorded:
             async_dispatcher_send(self.hass, STATS_UPDATED_SIGNAL)
 
-    async def _async_update_geocode(self, parcel: ParcelData) -> None:
-        latest = parcel.latest_event
-        if not latest:
-            return
-        raw = latest.raw or {}
-        postal = raw.get("postalCode") or ""
-        raw_city = raw.get("city") or ""
+    def _geocode_query(self, event: ParcelEvent) -> tuple[str, str, str | None] | None:
+        """Return (postal code, city, country) to geocode an event with, or None.
+
+        Country None means a worldwide search. Posten events are Norwegian unless the
+        event says otherwise, and their location text ends with the city ("0010 OSLO").
+        A Cainiao location is a place name anywhere in the world ("Shatian Town"), so it
+        is searched whole and worldwide.
+        """
+        raw = event.raw or {}
+        postal = str(raw.get("postalCode") or "")
+        raw_city = str(raw.get("city") or "")
+        location = (event.location or "").strip()
+        worldwide_place = self._carrier == CARRIER_CAINIAO
         city = raw_city
-        if not city and latest.location:
-            city = (latest.location or "").split()[-1]
+        if not city and location:
+            city = location if worldwide_place else location.split()[-1]
+        if not (postal or city):
+            return None
         explicit_country = raw.get("countryCode")
         if explicit_country:
-            country: str | None = explicit_country
-        elif raw_city and not postal:
-            country = None  # city from raw event — may be non-Norwegian; search globally
+            country: str | None = str(explicit_country)
+        elif worldwide_place or (raw_city and not postal):
+            country = None
         else:
             country = "NO"
+        return postal, city, country
+
+    async def _async_update_geocode(self, parcel: ParcelData) -> None:
+        """Geocode the newest event that names a place; that is the parcel's position."""
+        query = next((q for q in map(self._geocode_query, parcel.events or []) if q), None)
+        if query is None:
+            return
+        postal, city, country = query
         key = f"{country or ''}|{postal}|{city}".lower()
-        if key == self._last_geocoded_key or not (postal or city):
+        if key == self._last_geocoded_key:
             return
         geocoder: NominatimGeocoder | None = self.hass.data.get(DOMAIN, {}).get("_geocoder")
         if geocoder is None:
             return
         coords = await geocoder.geocode(postal or None, city or None, country)
-        self._last_geocoded_key = key
-        self._location_coords = coords
+        # Remember the place only when it was found, so a failed lookup is tried again.
+        if coords is not None:
+            self._last_geocoded_key = key
+            self._location_coords = coords
 
     async def _async_build_route_coords(self, parcel: ParcelData) -> None:
         """Geocode all unique event locations and build the route coords list."""
@@ -306,23 +325,13 @@ class PostenTrackingCoordinator(DataUpdateCoordinator[ParcelData]):
                 return
             seen_keys: set[str] = set()
             route: list[dict] = []
-            events = (parcel.events or [])[:50]
-            for event in events:
-                raw = event.raw or {}
-                postal = raw.get("postalCode") or ""
-                raw_city = raw.get("city") or ""
-                city = raw_city
-                if not city and event.location:
-                    city = (event.location or "").split()[-1]
-                explicit_country = raw.get("countryCode")
-                if explicit_country:
-                    country: str | None = explicit_country
-                elif raw_city and not postal:
-                    country = None  # city from raw event — may be non-Norwegian; search globally
-                else:
-                    country = "NO"
+            for event in (parcel.events or [])[:50]:
+                query = self._geocode_query(event)
+                if query is None:
+                    continue
+                postal, city, country = query
                 loc_key = f"{country or ''}|{postal}|{city}".lower()
-                if not (postal or city) or loc_key in seen_keys:
+                if loc_key in seen_keys:
                     continue
                 seen_keys.add(loc_key)
                 coords = await geocoder.geocode(postal or None, city or None, country)

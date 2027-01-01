@@ -111,7 +111,8 @@ class ParcelData:
             "home_delivery_url": self.home_delivery_url,
             "latest_event": latest.description if latest else None,
             "latest_event_time": latest.date_iso if latest else None,
-            "latest_event_location": latest.location if latest else None,
+            # Newest event that names a place: the newest event itself often has none.
+            "latest_event_location": next((e.location for e in self.events if e.location), None),
             "is_delivered": self.is_delivered,
             "events": [
                 {
@@ -657,6 +658,7 @@ _CAINIAO_ACTION_STATUS: dict[str, str] = {
     "CC_IM_SUCCESS": "IN_TRANSIT",
     "CC_HO_OUT_SUCCESS": "IN_TRANSIT",
     "GTMS_ACCEPT": "IN_TRANSIT",
+    "GTMS_DO_ARRIVE": "IN_TRANSIT",
     "GTMS_SC_ARRIVE": "IN_TRANSIT",
     "GTMS_SC_DEPART": "IN_TRANSIT",
     "GTMS_OE_DEPART": "IN_TRANSIT",
@@ -691,6 +693,16 @@ def _cainiao_action_to_status(action_code: str | None) -> str:
         _CAINIAO_LOGGED_UNKNOWN.add(key)
         _LOGGER.warning("Unknown Cainiao action code %s — please report via GitHub", key)
     return mapped or "UNKNOWN"
+
+
+def _cainiao_place(description: str) -> str | None:
+    """Return the place Cainiao writes in front of an event text, or None.
+
+    Cainiao has no separate place field. It writes the place in square brackets at the
+    start of the text, for example "[Shatian Town] Departed from sorting center".
+    """
+    match = re.match(r"\s*\[([^\[\]]{2,80})\]", description or "")
+    return match.group(1).strip() or None if match else None
 
 
 def _cainiao_ms_to_iso(ms: Any) -> str | None:
@@ -787,7 +799,7 @@ def _parcel_from_cainiao(entry: dict, tracking_number: str) -> ParcelData:
         events.append(ParcelEvent(
             description=desc,
             date_iso=date_iso or None,
-            location=ev.get("city") or None,
+            location=ev.get("city") or _cainiao_place(desc),
             status=_cainiao_action_to_status(ev.get("actionCode")),
             raw=ev,
         ))
