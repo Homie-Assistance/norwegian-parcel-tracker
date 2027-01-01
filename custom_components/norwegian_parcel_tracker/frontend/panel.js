@@ -15,6 +15,15 @@ const _NO = {
   "📝 Add note": "📝 Legg til notat",
   "🎨 Set icon": "🎨 Velg ikon",
   "↺ Refresh": "↺ Oppdater",
+  "🗑 Remove": "🗑 Fjern",
+  "🗑 Remove parcel": "🗑 Fjern pakke",
+  "Remove": "Fjern",
+  "Removing…": "Fjerner…",
+  "Stop tracking this parcel and remove it from the list? Its notes and history are removed too.": "Slutte å spore denne pakken og fjerne den fra listen? Notater og historikk fjernes også.",
+  "Could not remove the parcel.": "Kunne ikke fjerne pakken.",
+  "List options": "Listevalg",
+  "Show delivered parcels": "Vis leverte pakker",
+  "Close": "Lukk",
   "Clear note": "Slett notat",
   "✏️ Rename parcel": "✏️ Gi pakken nytt navn",
   "Display name": "Visningsnavn",
@@ -128,7 +137,7 @@ class NorwegianParcelTrackerPanel extends HTMLElement {
         this._showNoteDialog(cell.dataset.tn, cell.dataset.note || "");
       });
     });
-    if (this._filterText) this._filterParcels(this._filterText);
+    this._filterParcels(this._filterText);
 
     // Also refresh the detail pane text (status, events, ETA) when a parcel is selected,
     // without touching the Leaflet map.  This is what makes the Refresh button visibly work.
@@ -318,11 +327,79 @@ class NorwegianParcelTrackerPanel extends HTMLElement {
     };
   }
 
+  _showDelivered() { return this._getSetting("npt-show-delivered", "1") === "1"; }
+
+  /** Show only the rows that match the filter text and the "show delivered" list option. */
   _filterParcels(query) {
     this._filterText = (query || "").toLowerCase().trim();
+    const showDelivered = this._showDelivered();
+    let hiddenDelivered = 0;
     this._shadow.querySelectorAll(".parcel-row").forEach((row) => {
-      const visible = !this._filterText || row.textContent.toLowerCase().includes(this._filterText);
-      row.style.display = visible ? "" : "none";
+      const delivered = row.classList.contains("status-delivered");
+      if (delivered && !showDelivered) hiddenDelivered += 1;
+      const matches = !this._filterText || row.textContent.toLowerCase().includes(this._filterText);
+      row.style.display = matches && (showDelivered || !delivered) ? "" : "none";
+    });
+    const note = this._shadow.getElementById("npt-hidden-note");
+    if (note) {
+      note.hidden = hiddenDelivered === 0;
+      note.textContent = this._isNo
+        ? `${hiddenDelivered} leverte pakker er skjult – vis`
+        : `${hiddenDelivered} delivered parcels hidden – show`;
+    }
+  }
+
+  /** Turn the "show delivered" list option on or off and apply it to the list. */
+  _setShowDelivered(show) {
+    this._setSetting("npt-show-delivered", show ? "1" : "0");
+    this._filterParcels(this._filterText);
+  }
+
+  /** Options for the parcel list (the cogwheel beside the filter box). */
+  _showListOptionsDialog() {
+    const overlay = this._showModal(`
+      <div class="npt-dialog" style="max-width:340px">
+        <h3>⚙️ ${this._t("List options")}</h3>
+        <label style="display:flex;align-items:center;gap:8px;margin:6px 0 4px;cursor:pointer;font-size:0.9em">
+          <input type="checkbox" id="npt-show-delivered" ${this._showDelivered() ? "checked" : ""} style="accent-color:var(--primary-color,#1976d2)">
+          ${this._t("Show delivered parcels")}
+        </label>
+        <div class="npt-actions">
+          <button class="npt-btn npt-btn-primary" id="npt-cancel">${this._t("Close")}</button>
+        </div>
+      </div>`);
+    const box = overlay.querySelector("#npt-show-delivered");
+    box.addEventListener("change", () => this._setShowDelivered(box.checked));
+    overlay.querySelector("#npt-cancel").addEventListener("click", () => this._closeModal());
+  }
+
+  /** Ask for confirmation, then stop tracking a parcel. */
+  _showRemoveDialog(tn, name) {
+    const overlay = this._showModal(`
+      <div class="npt-dialog">
+        <h3>${this._t("🗑 Remove parcel")}</h3>
+        <div style="font-weight:600;margin-bottom:6px">${this._escHtml(name || tn)}</div>
+        <div style="font-size:0.9em;opacity:.85">${this._t("Stop tracking this parcel and remove it from the list? Its notes and history are removed too.")}</div>
+        <div id="npt-remove-msg" role="alert" style="color:#ef5350;font-size:0.85em;margin-top:8px;min-height:1.2em"></div>
+        <div class="npt-actions">
+          <button class="npt-btn npt-btn-secondary" id="npt-cancel">${this._t("Cancel")}</button>
+          <button class="npt-btn npt-btn-danger" id="npt-remove">${this._t("Remove")}</button>
+        </div>
+      </div>`);
+    const removeBtn = overlay.querySelector("#npt-remove");
+    overlay.querySelector("#npt-cancel").addEventListener("click", () => this._closeModal());
+    removeBtn.addEventListener("click", () => {
+      removeBtn.disabled = true;
+      removeBtn.textContent = this._t("Removing…");
+      this._callService("norwegian_parcel_tracker", "remove_parcel", { tracking_number: tn }).then(
+        () => { this._selected = null; this._closeModal(); this._render(); },
+        (err) => {
+          const detail = String((err && err.message) || "").replace(/^Validation error:\s*/, "");
+          overlay.querySelector("#npt-remove-msg").textContent =
+            this._t("Could not remove the parcel.") + (detail ? " " + detail : "");
+          removeBtn.disabled = false;
+          removeBtn.textContent = this._t("Remove");
+        });
     });
   }
 
@@ -807,6 +884,7 @@ class NorwegianParcelTrackerPanel extends HTMLElement {
           <button class="btn" id="btn-rename">${this._t("✏️ Rename")}</button>
           <button class="btn btn-icon" id="btn-icon">${this._t("🎨 Set icon")}</button>
           <button class="btn btn-refresh" id="btn-refresh">${this._t("↺ Refresh")}</button>
+          <button class="btn btn-remove" id="btn-remove">${this._t("🗑 Remove")}</button>
         </div>
 
         <div class="notes-section">
@@ -968,6 +1046,11 @@ class NorwegianParcelTrackerPanel extends HTMLElement {
         .btn-note { border-color: rgba(255,215,64,0.45); color: #ffd740; }
         .btn-note:hover { background: rgba(255,215,64,0.09); }
         .btn-icon { border-color: rgba(179,136,255,0.45); color: #b388ff; }
+        .btn-remove { border-color: rgba(239,83,80,0.45); color: #ef5350; }
+        .btn-remove:hover { background: rgba(239,83,80,0.08); }
+        .npt-btn-danger { background: #c62828; color: #fff; }
+        .left-hidden-note { padding: 5px 10px; font-size: 0.78em; opacity: 0.7; cursor: pointer; border-bottom: 1px solid var(--divider-color,#333); }
+        .left-hidden-note:hover { opacity: 1; text-decoration: underline; }
         .btn-icon:hover { background: rgba(179,136,255,0.09); }
         .btn-refresh { border-color: rgba(100,221,23,0.35); color: #76ff03; }
         .btn-refresh:hover { background: rgba(100,221,23,0.08); }
@@ -1026,8 +1109,9 @@ class NorwegianParcelTrackerPanel extends HTMLElement {
         <div class="left-pane">
           <div class="left-toolbar">
             <input class="left-filter" id="npt-filter" type="search" placeholder="${this._isNo ? "Filtrer pakker…" : "Filter parcels…"}">
-            <button class="btn-left-settings" id="btn-left-settings" title="${this._isNo ? "Innstillinger" : "Settings"}">⚙️</button>
+            <button class="btn-left-settings" id="btn-left-settings" title="${this._t("List options")}">⚙️</button>
           </div>
+          <div class="left-hidden-note" id="npt-hidden-note" role="button" tabindex="0" hidden></div>
           ${parcels.length === 0
             ? `<div class="no-parcels">${this._t("No parcels tracked.")}<br>${this._t("Add one via the integration.")}</div>`
             : `<table class="parcel-table">
@@ -1051,11 +1135,13 @@ class NorwegianParcelTrackerPanel extends HTMLElement {
 
     this._shadow.getElementById("btn-add-parcel")?.addEventListener("click", () => this._showAddParcelDialog());
     this._shadow.getElementById("btn-settings")?.addEventListener("click", () => this._showSettingsDialog());
-    this._shadow.getElementById("btn-left-settings")?.addEventListener("click", () => this._showSettingsDialog());
+    this._shadow.getElementById("btn-left-settings")?.addEventListener("click", () => this._showListOptionsDialog());
+    this._shadow.getElementById("npt-hidden-note")?.addEventListener("click", () => this._setShowDelivered(true));
+    this._filterParcels(this._filterText);
 
     const filterInp = this._shadow.getElementById("npt-filter");
     if (filterInp) {
-      if (this._filterText) { filterInp.value = this._filterText; this._filterParcels(this._filterText); }
+      if (this._filterText) filterInp.value = this._filterText;
       filterInp.addEventListener("input", () => this._filterParcels(filterInp.value));
     }
 
@@ -1105,6 +1191,8 @@ class NorwegianParcelTrackerPanel extends HTMLElement {
       this._showIconDialog(tn, selected.attributes.npt_icon || ""));
     this._shadow.getElementById("btn-refresh")?.addEventListener("click", () =>
       this._callService("norwegian_parcel_tracker", "refresh", { tracking_number: tn }));
+    this._shadow.getElementById("btn-remove")?.addEventListener("click", () =>
+      this._showRemoveDialog(tn, selected.attributes.display_name || selected.attributes.sender_name || ""));
     this._shadow.querySelectorAll(".note-delete").forEach((btn) => {
       btn.addEventListener("click", (e) => {
         e.stopPropagation();

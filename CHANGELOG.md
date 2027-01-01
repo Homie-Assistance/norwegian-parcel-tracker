@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.6.3
+
+- **No location and no route on new parcels**: the first lookup of every new place crashed inside the integration, which failed that parcel update and stopped the route from being built. The error has been present since location tracking was added in October. New places are now looked up and stored correctly, and a lookup that fails because of a network or server error is tried again instead of being remembered as "no such place".
+- **AliExpress / Cainiao parcels now have places**: Cainiao writes the place inside the event text (`[LØRENSKOG] Arrived at local delivery center`). It is now read, so these parcels get a location, a route on the map and a "last seen" place. Places abroad are searched worldwide.
+- **Last seen**: the cards show the newest event that names a place. Before, the field was empty whenever the newest event itself had none, for example "Package delivered".
+- **Remove a parcel from the panel**: the detail pane has a **Remove** button with a confirmation step. Until now only the card could remove a parcel.
+- **Show or hide delivered parcels in the panel**: the cogwheel beside the filter box now opens **List options** with a "Show delivered parcels" switch. A line above the list says how many are hidden, and a click on it shows them again. The choice is stored per browser.
+- **Two different cogwheels**: the cogwheel beside the filter box used to open the same settings dialog as the one in the header. It now opens the list options; the header cogwheel keeps the general settings.
+
 ## 2.6.2
 
 - **Add parcel: first parcel never appeared**: when the parcel list was empty, a newly added parcel did not show up in the panel until the page was reloaded. The panel only updated an existing table, and the empty view has none. It now draws the list when the first parcel arrives.
